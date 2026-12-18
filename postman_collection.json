@@ -1,0 +1,26 @@
+{
+  "info": {"name": "Fuel Route Planner", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+  "variable": [{"key": "base", "value": "http://127.0.0.1:8000"}],
+  "item": [
+    {"name": "Route NY -> LA (GET)", "request": {"method": "GET",
+      "url": {"raw": "{{base}}/api/route/?start=New York, NY&finish=Los Angeles, CA",
+              "host": ["{{base}}"], "path": ["api", "route", ""],
+              "query": [{"key": "start", "value": "New York, NY"}, {"key": "finish", "value": "Los Angeles, CA"}]}}},
+    {"name": "Route Chicago -> Dallas (POST JSON)", "request": {"method": "POST",
+      "header": [{"key": "Content-Type", "value": "application/json"}],
+      "body": {"mode": "raw", "raw": "{\n  \"start\": \"Chicago, IL\",\n  \"finish\": \"Dallas, TX\",\n  \"start_full\": false\n}"},
+      "url": {"raw": "{{base}}/api/route/", "host": ["{{base}}"], "path": ["api", "route", ""]}}},
+    {"name": "Route by coordinates, full tank", "request": {"method": "GET",
+      "url": {"raw": "{{base}}/api/route/?start=25.7617,-80.1918&finish=47.6062,-122.3321&start_full=true",
+              "host": ["{{base}}"], "path": ["api", "route", ""],
+              "query": [{"key": "start", "value": "25.7617,-80.1918"}, {"key": "finish", "value": "47.6062,-122.3321"}, {"key": "start_full", "value": "true"}]}}},
+    {"name": "Map (HTML)", "request": {"method": "GET",
+      "url": {"raw": "{{base}}/api/route/map/?start=Chicago, IL&finish=Dallas, TX",
+              "host": ["{{base}}"], "path": ["api", "route", "map", ""],
+              "query": [{"key": "start", "value": "Chicago, IL"}, {"key": "finish", "value": "Dallas, TX"}]}}},
+    {"name": "Error: outside USA", "request": {"method": "GET",
+      "url": {"raw": "{{base}}/api/route/?start=51.5,-0.12&finish=Dallas, TX",
+              "host": ["{{base}}"], "path": ["api", "route", ""],
+              "query": [{"key": "start", "value": "51.5,-0.12"}, {"key": "finish", "value": "Dallas, TX"}]}}}
+  ]
+}
