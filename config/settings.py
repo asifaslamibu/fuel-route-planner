@@ -151,3 +151,5 @@ OSRM_BASE_URL = "https://router.project-osrm.org"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 HTTP_USER_AGENT = "fuel-route-planner/1.0"
 HTTP_TIMEOUT = 15
+
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"

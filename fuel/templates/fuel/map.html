@@ -16,6 +16,8 @@
     .kpi b { display: block; font-size: 18px; }
     .stop { border-top: 1px solid #eee; padding: 8px 0; }
     .err { color: #b00020; }
+    .stop-icon { background: #16a34a; color: #fff; border: 2px solid #fff; border-radius: 50%;
+      font: bold 12px/20px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
     form input { width: 100%; box-sizing: border-box; margin: 4px 0; padding: 6px; }
   </style>
 </head>
@@ -53,21 +55,21 @@
 {{ trip|json_script:"trip-data" }}
 <script>
   const map = L.map('map').setView([39.5, -98.35], 4);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 18, attribution: '&copy; OpenStreetMap contributors'
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19, subdomains: 'abcd',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
   }).addTo(map);
   const trip = JSON.parse(document.getElementById('trip-data').textContent);
   if (trip) {
     const line = L.geoJSON(trip.route, { style: { color: '#2563eb', weight: 5 } }).addTo(map);
     map.fitBounds(line.getBounds(), { padding: [30, 30] });
-    L.marker([trip.start.lat, trip.start.lon]).addTo(map).bindPopup('<b>Start</b><br>' + trip.start.query);
-    L.marker([trip.finish.lat, trip.finish.lon]).addTo(map).bindPopup('<b>Finish</b><br>' + trip.finish.query);
     const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    L.marker([trip.start.lat, trip.start.lon]).addTo(map).bindPopup('<b>Start</b><br>' + esc(trip.start.query));
+    L.marker([trip.finish.lat, trip.finish.lon]).addTo(map).bindPopup('<b>Finish</b><br>' + esc(trip.finish.query));
     trip.fuel_stops.forEach(s => {
-      L.circleMarker([s.lat, s.lon], { radius: 9, color: '#fff', weight: 2, fillColor: '#16a34a', fillOpacity: 1 })
-        .addTo(map)
-        .bindTooltip(String(s.stop_number), { permanent: true, direction: 'center', className: '' })
-        .bindPopup(`<b>${s.stop_number}. ${esc(s.name)}</b><br>${esc(s.address)}<br>${esc(s.city)}, ${s.state}` +
+      const icon = L.divIcon({ className: 'stop-icon', html: String(s.stop_number), iconSize: [24, 24] });
+      L.marker([s.lat, s.lon], { icon }).addTo(map)
+        .bindPopup(`<b>${s.stop_number}. ${esc(s.name)}</b><br>${esc(s.address)}<br>${esc(s.city)}, ${esc(s.state)}` +
                    `<br>$${s.price_per_gallon}/gal · ${s.gallons} gal · <b>$${s.cost}</b>`);
     });
   }
