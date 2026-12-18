@@ -11,7 +11,7 @@ from django.views.decorators.csrf import csrf_exempt
 from .services.geocode import GeocodeError
 from .services.optimizer import NoFeasiblePlan
 from .services.planner import build_trip
-from .services.routing import RoutingError
+from .services.routing import NoRouteError, RoutingError
 
 PLANNING_ERRORS = (ValueError, GeocodeError, RoutingError, NoFeasiblePlan)
 
@@ -48,10 +48,10 @@ def plan_from_request(request):
 
 
 def error_status(exc):
+    if isinstance(exc, (NoFeasiblePlan, NoRouteError)):
+        return 422
     if isinstance(exc, RoutingError):
         return 502
-    if isinstance(exc, NoFeasiblePlan):
-        return 422
     return 400
 
 

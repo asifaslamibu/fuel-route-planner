@@ -18,11 +18,12 @@ def cache_key(*parts):
 def build_trip(start, finish, start_full=False, corridor_miles=None):
     corridor = corridor_miles or settings.ROUTE_CORRIDOR_MILES
     key = cache_key(start.strip().lower(), finish.strip().lower(), start_full, corridor)
+    started = time.perf_counter()
     cached = cache.get(key)
     if cached:
-        return {**cached, "meta": {**cached["meta"], "cached": True, "external_api_calls": 0}}
+        elapsed = round((time.perf_counter() - started) * 1000, 1)
+        return {**cached, "meta": {"cached": True, "external_api_calls": 0, "compute_ms": elapsed}}
 
-    started = time.perf_counter()
     origin = geocode(start)
     destination = geocode(finish)
     api_calls = sum(p["source"] == "nominatim" for p in (origin, destination))

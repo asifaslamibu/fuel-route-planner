@@ -61,7 +61,7 @@ GET /api/route/?start=New York, NY&finish=Los Angeles, CA
 }
 ```
 
-Errors: `400` bad input or location outside the USA, `422` no feasible plan (a gap of more than 500 miles with no station), `502` routing service failure.
+Errors: `400` bad input or location outside the USA, `422` no drivable route, or no feasible plan (a gap of more than 500 miles with no station), `502` routing service failure.
 
 ### `GET /api/route/map/`
 

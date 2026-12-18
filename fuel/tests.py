@@ -8,7 +8,7 @@ from fuel.models import City, FuelStation
 from fuel.services import stations as station_index
 from fuel.services.geocode import geocode, GeocodeError, normalize_city
 from fuel.services.optimizer import plan_fuel_stops, NoFeasiblePlan
-from fuel.services.routing import decode_polyline, resample
+from fuel.services.routing import NoRouteError, decode_polyline, resample
 
 
 def st(pos, price, oid=None):
@@ -111,6 +111,7 @@ class RouteAPITests(TestCase):
 
             r2 = self.client.get("/api/route/", {"start": "A, TX", "finish": "B, TX"})
             self.assertTrue(r2.json()["meta"]["cached"])
+            self.assertLess(r2.json()["meta"]["compute_ms"], 100)
             self.assertEqual(m.call_count, 1)
 
     def test_post_json(self):
@@ -118,6 +119,11 @@ class RouteAPITests(TestCase):
             r = self.client.post("/api/route/", {"start": "A, TX", "finish": "B, TX"},
                                  content_type="application/json")
         self.assertEqual(r.status_code, 200)
+
+    def test_no_drivable_route(self):
+        with mock.patch("fuel.services.planner.fetch_route", side_effect=NoRouteError("No route")):
+            r = self.client.get("/api/route/", {"start": "A, TX", "finish": "B, TX"})
+        self.assertEqual(r.status_code, 422)
 
     def test_missing_params(self):
         r = self.client.get("/api/route/", {"start": "A, TX"})

@@ -10,6 +10,10 @@ class RoutingError(RuntimeError):
     pass
 
 
+class NoRouteError(RoutingError):
+    pass
+
+
 def fetch_route(start, finish):
     coords = f"{start[1]},{start[0]};{finish[1]},{finish[0]}"
     try:
@@ -23,6 +27,8 @@ def fetch_route(start, finish):
     except (requests.RequestException, ValueError) as exc:
         raise RoutingError(f"Routing service unavailable: {exc}") from exc
 
+    if data.get("code") in ("NoRoute", "NoSegment"):
+        raise NoRouteError("No drivable route between these locations.")
     if data.get("code") != "Ok" or not data.get("routes"):
         raise RoutingError(data.get("message") or f"No route found ({data.get('code')}).")
 
