@@ -23,7 +23,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-# Set DJANGO_SECRET_KEY in production; a random key is generated for local dev.
 SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY') or get_random_secret_key()
 
 # SECURITY WARNING: don't run with debug turned on in production!
@@ -132,7 +131,6 @@ MAILERS = {
 }
 
 
-# --- Fuel route planner settings ---
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
@@ -146,8 +144,8 @@ US_CITIES_CSV_PATH = BASE_DIR / "data" / "us_cities.csv"
 
 VEHICLE_MAX_RANGE_MILES = 500
 VEHICLE_MPG = 10
-ROUTE_CORRIDOR_MILES = 3.0      # how far off the route a station may be
-START_RESERVE_MILES = 50        # empty-tank start: first stop must be within this
+ROUTE_CORRIDOR_MILES = 3.0
+START_RESERVE_MILES = 50
 
 OSRM_BASE_URL = "https://router.project-osrm.org"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"

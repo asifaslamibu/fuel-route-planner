@@ -2,8 +2,6 @@ from django.db import models
 
 
 class City(models.Model):
-    """US city centroid, used for offline geocoding (no external API calls)."""
-
     name = models.CharField(max_length=128)
     norm_name = models.CharField(max_length=128)
     state = models.CharField(max_length=2)

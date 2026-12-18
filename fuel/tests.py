@@ -33,10 +33,8 @@ class OptimizerTests(SimpleTestCase):
     def test_fills_up_when_current_is_cheapest(self):
         stations = [st(0, 2.0), st(400, 4.0), st(700, 3.0)]
         plan = plan_fuel_stops(stations, 900, max_range=500, mpg=10)
-        self.assertAlmostEqual(plan.stops[0]["gallons"], 50.0)  # full tank at $2
+        self.assertAlmostEqual(plan.stops[0]["gallons"], 50.0)
         self.assertAlmostEqual(plan.total_gallons, 90.0)
-        # Optimal: 500 mi @2.00, then cheapest in range (400 @4.00 vs nothing
-        # else in 0-500) -> 400; it buys just enough to reach 700 @3.00.
         self.assertAlmostEqual(plan.total_cost, 50 * 2 + 20 * 4 + 20 * 3)
 
     def test_gap_larger_than_range_raises(self):
@@ -55,7 +53,6 @@ class OptimizerTests(SimpleTestCase):
 
 class PolylineTests(SimpleTestCase):
     def test_decode_known_polyline5(self):
-        # Example from Google's polyline spec.
         pts = decode_polyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@", precision=5)
         np.testing.assert_allclose(pts, [[-120.2, 38.5], [-120.95, 40.7], [-126.453, 43.252]])
 
@@ -82,17 +79,14 @@ class GeocodeTests(TestCase):
 
     def test_outside_usa_rejected(self):
         with self.assertRaises(GeocodeError):
-            geocode("51.5, -0.12")  # London
+            geocode("51.5, -0.12")
 
 
 class RouteAPITests(TestCase):
-    """End-to-end through the view with the OSRM call mocked."""
-
     def setUp(self):
         cache.clear()
         City.objects.create(name="A", norm_name="A", state="TX", lat=32.0, lon=-100.0)
         City.objects.create(name="B", norm_name="B", state="TX", lat=32.0, lon=-90.0)
-        # Stations on the line lat=32 every ~100 miles, alternating price.
         for k, lon in enumerate(np.arange(-100.0, -90.0, 1.0)):
             FuelStation.objects.create(opis_id=k + 1, name=f"S{k}", address="I-10", city="C",
                                        state="TX", price=3.0 + (k % 2) * 0.5,
@@ -115,7 +109,6 @@ class RouteAPITests(TestCase):
             self.assertTrue(all(s["price_per_gallon"] == 3.0 for s in d["fuel_stops"]))
             self.assertIn("map_url", d)
 
-            # Second identical request is served from cache: no routing call.
             r2 = self.client.get("/api/route/", {"start": "A, TX", "finish": "B, TX"})
             self.assertTrue(r2.json()["meta"]["cached"])
             self.assertEqual(m.call_count, 1)

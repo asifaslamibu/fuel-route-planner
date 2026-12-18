@@ -1,4 +1,3 @@
-"""Orchestrates geocoding -> routing (1 API call) -> station matching -> optimisation."""
 import hashlib
 import json
 import time
@@ -6,36 +5,33 @@ import time
 from django.conf import settings
 from django.core.cache import cache
 
-from . import geocode as geo
+from .geocode import geocode
 from .optimizer import plan_fuel_stops
 from .routing import fetch_route, resample
 from .stations import stations_along_route
 
 
-def _cache_key(*parts):
-    raw = json.dumps(parts, sort_keys=True).encode()
-    return "route:" + hashlib.sha1(raw).hexdigest()
+def cache_key(*parts):
+    return "route:" + hashlib.sha1(json.dumps(parts).encode()).hexdigest()
 
 
-def build_trip(start: str, finish: str, start_full: bool = False,
-               corridor_miles: float | None = None) -> dict:
+def build_trip(start, finish, start_full=False, corridor_miles=None):
     corridor = corridor_miles or settings.ROUTE_CORRIDOR_MILES
-    key = _cache_key(start.strip().lower(), finish.strip().lower(), start_full, corridor)
+    key = cache_key(start.strip().lower(), finish.strip().lower(), start_full, corridor)
     cached = cache.get(key)
     if cached:
         return {**cached, "meta": {**cached["meta"], "cached": True, "external_api_calls": 0}}
 
-    t0 = time.perf_counter()
-    a = geo.geocode(start)
-    b = geo.geocode(finish)
-    api_calls = sum(1 for p in (a, b) if p["source"] == "nominatim")
+    started = time.perf_counter()
+    origin = geocode(start)
+    destination = geocode(finish)
+    api_calls = sum(p["source"] == "nominatim" for p in (origin, destination))
 
-    route = fetch_route((a["lat"], a["lon"]), (b["lat"], b["lon"]))
+    route = fetch_route((origin["lat"], origin["lon"]), (destination["lat"], destination["lon"]))
     api_calls += 1
 
-    lat, lon, cum = resample(route["coordinates"], route["distance_miles"])
-    candidates = stations_along_route(lat, lon, cum, corridor)
-
+    lat, lon, miles = resample(route["coordinates"], route["distance_miles"])
+    candidates = stations_along_route(lat, lon, miles, corridor)
     plan = plan_fuel_stops(
         candidates,
         route["distance_miles"],
@@ -45,27 +41,9 @@ def build_trip(start: str, finish: str, start_full: bool = False,
         start_reserve_miles=settings.START_RESERVE_MILES,
     )
 
-    stops = [
-        {
-            "stop_number": n,
-            "opis_id": s["opis_id"],
-            "name": s["name"],
-            "address": s["address"],
-            "city": s["city"],
-            "state": s["state"],
-            "lat": s["lat"],
-            "lon": s["lon"],
-            "price_per_gallon": round(s["price"], 3),
-            "miles_from_start": round(s["miles_from_start"], 1),
-            "gallons": round(s["gallons"], 2),
-            "cost": round(s["cost"], 2),
-        }
-        for n, s in enumerate(plan.stops, start=1)
-    ]
-
     result = {
-        "start": a,
-        "finish": b,
+        "start": origin,
+        "finish": destination,
         "vehicle": {
             "max_range_miles": settings.VEHICLE_MAX_RANGE_MILES,
             "mpg": settings.VEHICLE_MPG,
@@ -74,7 +52,7 @@ def build_trip(start: str, finish: str, start_full: bool = False,
         "summary": {
             "distance_miles": round(route["distance_miles"], 1),
             "duration_hours": round(route["duration_hours"], 2),
-            "fuel_stops": len(stops),
+            "fuel_stops": len(plan.stops),
             "total_gallons": round(plan.total_gallons, 2),
             "total_fuel_cost": round(plan.total_cost, 2),
             "avg_price_per_gallon": (
@@ -82,14 +60,11 @@ def build_trip(start: str, finish: str, start_full: bool = False,
             ),
             "stations_considered": len(candidates),
         },
-        "fuel_stops": stops,
+        "fuel_stops": [serialize_stop(n, s) for n, s in enumerate(plan.stops, start=1)],
         "route": {
             "type": "Feature",
             "properties": {
                 "distance_miles": round(route["distance_miles"], 1),
-                # Exact OSRM geometry (polyline, precision 6) for clients that
-                # want full detail; the GeoJSON below is resampled every mile
-                # to keep the response small.
                 "encoded_polyline6": route["encoded_polyline"],
             },
             "geometry": {
@@ -100,8 +75,25 @@ def build_trip(start: str, finish: str, start_full: bool = False,
         "meta": {
             "cached": False,
             "external_api_calls": api_calls,
-            "compute_ms": round((time.perf_counter() - t0) * 1000, 1),
+            "compute_ms": round((time.perf_counter() - started) * 1000, 1),
         },
     }
     cache.set(key, result)
     return result
+
+
+def serialize_stop(number, stop):
+    return {
+        "stop_number": number,
+        "opis_id": stop["opis_id"],
+        "name": stop["name"],
+        "address": stop["address"],
+        "city": stop["city"],
+        "state": stop["state"],
+        "lat": stop["lat"],
+        "lon": stop["lon"],
+        "price_per_gallon": round(stop["price"], 3),
+        "miles_from_start": round(stop["miles_from_start"], 1),
+        "gallons": round(stop["gallons"], 2),
+        "cost": round(stop["cost"], 2),
+    }

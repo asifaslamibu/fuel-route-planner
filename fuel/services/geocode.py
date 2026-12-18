@@ -1,9 +1,3 @@
-"""Geocoding helpers.
-
-Locations are resolved locally whenever possible (``"lat,lon"`` or ``"City, ST"``
-looked up in the bundled US cities table). Only free-form addresses fall back
-to Nominatim, so a typical request makes zero geocoding API calls.
-"""
 import re
 from functools import lru_cache
 
@@ -27,107 +21,98 @@ US_STATES = {
 }
 STATE_CODES = set(US_STATES.values())
 
-# Rough bounding box of the USA incl. Alaska & Hawaii.
-US_BBOX = (18.0, 72.0, -180.0, -66.0)  # lat_min, lat_max, lon_min, lon_max
+US_BOUNDS = (18.0, 72.0, -180.0, -66.0)
 
-_ABBREV = [
+ABBREVIATIONS = [
     (r"^ST\.? ", "SAINT "), (r"^STE\.? ", "SAINTE "), (r"^FT\.? ", "FORT "),
     (r"^MT\.? ", "MOUNT "), (r"^PT\.? ", "PORT "), (r"\bN\.? ", "NORTH "),
     (r"\bS\.? ", "SOUTH "), (r"\bE\.? ", "EAST "), (r"\bW\.? ", "WEST "),
 ]
+
+COORDS_RE = re.compile(r"\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*")
 
 
 class GeocodeError(ValueError):
     pass
 
 
-def normalize_city(name: str) -> str:
-    s = re.sub(r"\s+", " ", name.upper().strip())
-    for pat, rep in _ABBREV:
-        s = re.sub(pat, rep, s)
-    return re.sub(r"[^A-Z ]", "", s).strip()
+def normalize_city(name):
+    value = re.sub(r"\s+", " ", name.upper().strip())
+    for pattern, replacement in ABBREVIATIONS:
+        value = re.sub(pattern, replacement, value)
+    return re.sub(r"[^A-Z ]", "", value).strip()
 
 
-def normalize_state(state: str) -> str | None:
-    s = state.upper().strip().rstrip(".")
-    if s in STATE_CODES:
-        return s
-    return US_STATES.get(s)
+def normalize_state(state):
+    value = state.upper().strip().rstrip(".")
+    if value in STATE_CODES:
+        return value
+    return US_STATES.get(value)
 
 
-def in_usa(lat: float, lon: float) -> bool:
-    lat_min, lat_max, lon_min, lon_max = US_BBOX
+def in_usa(lat, lon):
+    lat_min, lat_max, lon_min, lon_max = US_BOUNDS
     return lat_min <= lat <= lat_max and lon_min <= lon <= lon_max
 
 
-def lookup_city(city: str, state: str):
-    """Return (lat, lon) for a US city from the local table, or None."""
-    st = normalize_state(state)
-    if not st:
+def lookup_city(city, state):
+    state = normalize_state(state)
+    if not state:
         return None
-    norm = normalize_city(city)
-    row = City.objects.filter(state=st, norm_name=norm).values_list("lat", "lon").first()
-    if row:
-        return row
-    # Tolerate small differences e.g. "Oklahoma City" vs "Oklahoma"
-    row = (
-        City.objects.filter(state=st, norm_name__startswith=norm)
-        .values_list("lat", "lon")
-        .first()
+    name = normalize_city(city)
+    cities = City.objects.filter(state=state)
+    return (
+        cities.filter(norm_name=name).values_list("lat", "lon").first()
+        or cities.filter(norm_name__startswith=name).values_list("lat", "lon").first()
     )
-    return row
 
 
 @lru_cache(maxsize=1024)
-def _nominatim(query: str):
-    resp = requests.get(
+def nominatim_search(query):
+    response = requests.get(
         settings.NOMINATIM_URL,
         params={"q": query, "format": "json", "limit": 1, "countrycodes": "us"},
         headers={"User-Agent": settings.HTTP_USER_AGENT},
         timeout=settings.HTTP_TIMEOUT,
     )
-    resp.raise_for_status()
-    data = resp.json()
-    if not data:
+    response.raise_for_status()
+    results = response.json()
+    if not results:
         return None
-    return float(data[0]["lat"]), float(data[0]["lon"])
+    return float(results[0]["lat"]), float(results[0]["lon"])
 
 
-def geocode(query: str) -> dict:
-    """Resolve a location string to coordinates.
-
-    Returns {"query", "lat", "lon", "source"} where source is one of
-    "coordinates", "local", "nominatim".
-    """
-    if not query or not query.strip():
+def geocode(query):
+    query = (query or "").strip()
+    if not query:
         raise GeocodeError("Location must not be empty.")
-    q = query.strip()
 
-    m = re.fullmatch(r"\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*", q)
-    if m:
-        lat, lon = float(m.group(1)), float(m.group(2))
+    match = COORDS_RE.fullmatch(query)
+    if match:
+        lat, lon = float(match.group(1)), float(match.group(2))
         source = "coordinates"
     else:
-        lat = lon = None
-        parts = [p.strip() for p in q.split(",") if p.strip()]
-        # "City, ST" or "City, State" (optionally trailing ", USA")
-        if parts and parts[-1].upper() in {"USA", "US", "UNITED STATES"}:
-            parts = parts[:-1]
-        if len(parts) == 2:
-            hit = lookup_city(parts[0], parts[1])
-            if hit:
-                lat, lon = hit
-        source = "local"
-        if lat is None:
-            try:
-                hit = _nominatim(q)
-            except requests.RequestException as exc:
-                raise GeocodeError(f"Geocoding service failed for '{q}': {exc}") from exc
-            if not hit:
-                raise GeocodeError(f"Could not find location '{q}'.")
-            lat, lon = hit
-            source = "nominatim"
+        lat, lon, source = resolve_place(query)
 
     if not in_usa(lat, lon):
-        raise GeocodeError(f"Location '{q}' is not within the USA.")
-    return {"query": q, "lat": lat, "lon": lon, "source": source}
+        raise GeocodeError(f"Location '{query}' is not within the USA.")
+    return {"query": query, "lat": lat, "lon": lon, "source": source}
+
+
+def resolve_place(query):
+    parts = [p.strip() for p in query.split(",") if p.strip()]
+    if parts and parts[-1].upper() in {"USA", "US", "UNITED STATES"}:
+        parts = parts[:-1]
+
+    if len(parts) == 2:
+        found = lookup_city(parts[0], parts[1])
+        if found:
+            return found[0], found[1], "local"
+
+    try:
+        found = nominatim_search(query)
+    except requests.RequestException as exc:
+        raise GeocodeError(f"Geocoding failed for '{query}': {exc}") from exc
+    if not found:
+        raise GeocodeError(f"Could not find location '{query}'.")
+    return found[0], found[1], "nominatim"
